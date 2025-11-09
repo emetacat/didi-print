@@ -1,0 +1,2 @@
+import{h as n,u as e}from"./apiResult-u9HNBqm3.js";function o(t){return n.post("/v1/owner-auth/register",t).then(e)}function u(t){return n.post("/v1/owner-auth/login",t).then(e)}function a(){return n.get("/v1/owner-auth/me").then(e)}function h(t){return n.put("/v1/owner-auth/me",t).then(e)}function i(){return n.post("/v1/owner-auth/logout").then(e)}export{u as a,a as f,i as l,o as r,h as u};
+//# sourceMappingURL=ownerAuthService-DEr6Kkbh.js.map

@@ -1,0 +1,10 @@
+{
+  "properties": [
+    {
+      "name": "app.storage.order-dir",
+      "type": "java.lang.String",
+      "description": "Directory path used for storing generated order files.",
+      "defaultValue": "uploads/orders"
+    }
+  ]
+}

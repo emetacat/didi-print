@@ -1,0 +1,2 @@
+import{h as n,w as u,u as r}from"./apiResult-B5fgMVf4.js";function c(e={}){const{page:t=1,size:s=10,keyword:o=""}=e,a=new URLSearchParams({page:t,size:s,...o?{q:o}:{}});return n.get(`/v1/owners?${a.toString()}`).then(u)}function i(e){return n.post("/v1/owners",e).then(r)}function h(e,t){return n.put(`/v1/owners/${e}`,t).then(r)}function p(e){return n.delete(`/v1/owners/${e}`).then(r)}export{i as c,p as d,c as f,h as u};
+//# sourceMappingURL=ownerService-BCOBgb9a.js.map

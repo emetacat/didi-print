@@ -1,0 +1,2 @@
+import{h as r,w as a,u as o}from"./apiResult-B5fgMVf4.js";function m(t={}){const{page:e=1,size:n=20,keyword:i=""}=t,s=new URLSearchParams({page:e,size:n,...i?{q:i}:{}});return r.get(`/v1/dormitories?${s.toString()}`).then(a)}function c(t){return r.post("/v1/dormitories",t).then(o)}function d(t,e){return r.put(`/v1/dormitories/${t}`,e).then(o)}function h(t){return r.delete(`/v1/dormitories/${t}`).then(o)}export{c,h as d,m as f,d as u};
+//# sourceMappingURL=dormitoryService-C_T7zq6Y.js.map

@@ -1,0 +1,2 @@
+import{_ as n,c as s,b as e,k as r,l as a,m as l,o as c,f as d}from"./admin-cAwz5we0.js";const _={},f={class:"not-found"};function i(u,o){const t=l("router-link");return c(),s("section",f,[o[1]||(o[1]=e("h1",null,"页面不存在",-1)),o[2]||(o[2]=e("p",null,"可能是链接已过期或地址输入错误。",-1)),r(t,{to:"/",class:"back-link"},{default:a(()=>[...o[0]||(o[0]=[d("返回首页",-1)])]),_:1})])}const k=n(_,[["render",i],["__scopeId","data-v-c92bfba1"]]);export{k as default};
+//# sourceMappingURL=NotFoundView-BxPW1z6F.js.map

@@ -1,0 +1,2 @@
+import{_ as n,a as s,b as o,d as r,w as a,r as l,o as d,e as c}from"./main-CIBI9WRx.js";const _={},i={class:"not-found"};function u(f,e){const t=l("router-link");return d(),s("section",i,[e[1]||(e[1]=o("h1",null,"页面不存在",-1)),e[2]||(e[2]=o("p",null,"可能是链接已过期或地址输入错误。",-1)),r(t,{to:"/",class:"back-link"},{default:a(()=>[...e[0]||(e[0]=[c("返回首页",-1)])]),_:1})])}const k=n(_,[["render",u],["__scopeId","data-v-c92bfba1"]]);export{k as default};
+//# sourceMappingURL=NotFoundView-BFYifeO5.js.map

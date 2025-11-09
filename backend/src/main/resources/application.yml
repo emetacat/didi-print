@@ -1,0 +1,29 @@
+spring:
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:3306/didi_print?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    username: ${DB_USER:root}
+    password: ${DB_PASS:123456}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  sql:
+    init:
+      mode: always
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      id-type: auto
+
+server:
+  port: 8080
+logging:
+  level:
+    '[com.didiprint]': INFO
+
+app:
+  storage:
+    order-dir: ${ORDER_FILE_DIR:uploads/orders}
+  web:
+    public-origin: https://print.didiprint.com
+    admin-origin: https://admin.didiprint.com

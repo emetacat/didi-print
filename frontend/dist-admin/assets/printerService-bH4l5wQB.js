@@ -1,0 +1,2 @@
+import{h as e,w as u,u as n}from"./apiResult-B5fgMVf4.js";function p(t={}){const{page:r=1,size:s=10,keyword:i=""}=t,a=new URLSearchParams({page:r,size:s,...i?{q:i}:{}});return e.get(`/v1/printers?${a.toString()}`).then(u)}function c(t){return e.post("/v1/printers",t).then(n)}function h(t,r){return e.put(`/v1/printers/${t}`,r).then(n)}function f(t){return e.delete(`/v1/printers/${t}`).then(n)}export{c,f as d,p as f,h as u};
+//# sourceMappingURL=printerService-bH4l5wQB.js.map
