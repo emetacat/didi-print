@@ -5,6 +5,18 @@
       "type": "java.lang.String",
       "description": "Directory path used for storing generated order files.",
       "defaultValue": "uploads/orders"
+    },
+    {
+      "name": "app.web.public-origin",
+      "type": "java.lang.String",
+      "description": "Allowed cross-origin origin for the public web application.",
+      "defaultValue": "https://print.didiprint.com"
+    },
+    {
+      "name": "app.web.admin-origin",
+      "type": "java.lang.String",
+      "description": "Allowed cross-origin origin for the admin portal.",
+      "defaultValue": "https://admin.didiprint.com"
     }
   ]
 }

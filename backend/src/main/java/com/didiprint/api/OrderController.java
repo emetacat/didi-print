@@ -2,10 +2,11 @@ package com.didiprint.api;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Objects;
 
 import com.didiprint.common.R;
-import com.didiprint.dto.OrderAcceptRequest;
-import com.didiprint.dto.OrderCreateRequest;
+import com.didiprint.dto.order.OrderAcceptRequest;
+import com.didiprint.dto.order.OrderCreateRequest;
 import com.didiprint.entity.Order;
 import com.didiprint.service.OrderService;
 import com.didiprint.service.storage.OrderFileStorageService;
@@ -18,6 +19,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -28,10 +30,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.util.UriUtils;
 
 @Validated
 @RestController
@@ -112,21 +113,16 @@ public class OrderController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
         try {
-            Resource resource = orderFileStorageService.loadAsResource(order.getFileStoredName());
-            String filename = order.getFileOriginalName() != null ? order.getFileOriginalName() : order.getFileStoredName();
-            MediaType mediaType = MediaType.APPLICATION_OCTET_STREAM;
-            String contentType = order.getFileContentType();
-            if (contentType != null && !contentType.isBlank()) {
-                try {
-                    mediaType = MediaType.parseMediaType(contentType);
-                } catch (Exception ignored) {
-                    mediaType = MediaType.APPLICATION_OCTET_STREAM;
-                }
-            }
-            String encoded = UriUtils.encode(filename, StandardCharsets.UTF_8);
+            String storedFilename = Objects.requireNonNull(order.getFileStoredName(), "Stored file name is required");
+            Resource resource = orderFileStorageService.loadAsResource(storedFilename);
+            String filename = Objects.requireNonNullElse(order.getFileOriginalName(), storedFilename);
+            MediaType mediaType = resolveMediaType(order.getFileContentType());
+            ContentDisposition contentDisposition = ContentDisposition.attachment()
+                    .filename(filename, StandardCharsets.UTF_8)
+                    .build();
             return ResponseEntity.ok()
-                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + encoded + "\"")
-                    .contentType(mediaType)
+                    .header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition.toString())
+                    .contentType(Objects.requireNonNull(mediaType, "MediaType is required"))
                     .body(resource);
         } catch (RuntimeException ex) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
@@ -162,6 +158,17 @@ public class OrderController {
             return R.ok(accepted);
         } catch (IllegalArgumentException | IllegalStateException ex) {
             return R.error(ex.getMessage());
+        }
+    }
+
+    private MediaType resolveMediaType(String contentType) {
+        if (contentType == null || contentType.isBlank()) {
+            return MediaType.APPLICATION_OCTET_STREAM;
+        }
+        try {
+            return MediaType.parseMediaType(contentType);
+        } catch (Exception ignored) {
+            return MediaType.APPLICATION_OCTET_STREAM;
         }
     }
 

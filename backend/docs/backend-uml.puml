@@ -1,0 +1,299 @@
+@startuml ClassDiagram
+title Didi Print - 订单域核心类图
+
+skinparam componentStyle rectangle
+skinparam classAttributeIconSize 0
+allowmixing
+
+package "API (com.didiprint.api)" {
+  class OrderController {
+    +submitOrder(payload, file, request)
+    +acceptOrder(id, request, httpRequest)
+    +downloadOrderFile(id, request)
+  }
+}
+
+package "Service (com.didiprint.service)" {
+  interface OrderService {
+    +submitOrder(request, file, userId)
+    +acceptOrder(orderId, operatorId, isAdmin, note)
+    +findById(id)
+  }
+
+  class OrderServiceImpl {
+    -OrderMapper orderMapper
+    -OwnerService ownerService
+    -UserService userService
+    -OrderFileStorageService orderFileStorageService
+  }
+
+  class OwnerService
+  class UserService
+  class OrderFileStorageService {
+    +store(file): StoredFile
+    +loadAsResource(filename)
+  }
+}
+
+package "Persistence" {
+  class OrderMapper
+  database OrdersDB
+}
+
+package "Domain Entities (com.didiprint.entity)" {
+  class Order {
+    Long id
+    Long userId
+    Long ownerId
+    Long printerId
+    String paperType
+    String color
+    Boolean duplex
+    Integer subtotalPages
+    BigDecimal totalPrice
+    String status
+    LocalDateTime createdAt
+    LocalDateTime acceptedAt
+  }
+
+  class Owner {
+    Long id
+    String name
+    String phone
+    String status
+    Boolean supportDelivery
+    BigDecimal deliveryFee
+  }
+
+  class User {
+    Long id
+    String nickname
+    String phone
+    String addressLine
+  }
+
+  class Printer {
+    Long id
+    Long ownerId
+    String brand
+    BigDecimal blackPrice
+    BigDecimal colorPrice
+  }
+}
+
+package "Storage" {
+  class StoredFile {
+    +originalFilename
+    +storedFilename
+    +contentType
+    +size
+    +absolutePath
+  }
+}
+
+OrderController ..> OrderService : uses
+OrderController ..> OrderFileStorageService : file download
+OrderServiceImpl ..|> OrderService
+OrderServiceImpl ..> OrderMapper : persist
+OrderServiceImpl ..> OwnerService : owner lookup
+OrderServiceImpl ..> UserService : contact sync
+OrderServiceImpl ..> OrderFileStorageService : store(file)
+OrderMapper --> OrdersDB : CRUD
+Order *-- StoredFile : file metadata
+OwnerService ..> Owner
+UserService ..> User
+Order --> Owner : ownerId
+Order --> User : userId
+Order --> Printer : printerId
+
+note right of OrderServiceImpl
+  负责订单受理/提交流程：
+  1. 校验店主存在
+  2. 更新用户联系信息
+  3. 保存文件并落库
+end note
+@enduml
+
+' ---------------------------------------------------------------------------
+@startuml ObjectDiagram
+title 订单提交后的对象快照
+
+object "User #1001" as userObj {
+  nickname = "Alice"
+  phone = "13800138000"
+  addressLine = "东区1栋502"
+}
+
+object "Owner #3001" as ownerObj {
+  name = "张老板"
+  phone = "13900139000"
+  status = "APPROVED"
+  supportDelivery = true
+}
+
+object "Printer #2001" as printerObj {
+  brand = "HP"
+  model = "LaserJet Pro"
+  colorPrice = 0.80
+}
+
+object "StoredFile f20250115" as fileObj {
+  original = "brochure.pdf"
+  stored = "202501151030-550e8400.pdf"
+  size = "2.3 MB"
+}
+
+object "Order #5001" as orderObj {
+  paperType = "A4"
+  color = "color"
+  duplex = false
+  copies = 2
+  subtotalPages = 10
+  totalPrice = 12.60
+  status = "pending"
+}
+
+orderObj -- userObj : userId
+orderObj -- ownerObj : ownerId
+orderObj -- printerObj : printerId
+orderObj -- fileObj : file metadata
+@enduml
+
+' ---------------------------------------------------------------------------
+@startuml SequenceDiagram
+title 用户提交打印订单的时序
+skinparam sequenceArrowThickness 2
+
+actor User
+participant "OrderController" as Controller
+participant "OrderServiceImpl" as OrderService
+participant "OrderFileStorageService" as Storage
+participant "OwnerService" as OwnerSvc
+participant "UserService" as UserSvc
+participant "OrderMapper" as Mapper
+database "orders table" as OrdersDB
+
+User -> Controller : POST /api/v1/orders\npayload + file
+Controller -> OrderService : submitOrder(payload, file, userId)
+OrderService -> Storage : store(file)
+Storage --> OrderService : StoredFile
+OrderService -> OwnerSvc : findById(ownerId)
+OwnerSvc --> OrderService : Owner
+OrderService -> UserSvc : updateContactAndAddress(...)
+OrderService -> Mapper : insert(order)
+Mapper --> OrdersDB : INSERT orders
+OrderService --> Controller : Order
+Controller --> User : R.ok(Order)
+
+alt 店主不存在
+  OrderSvc --> OrderService : null
+  OrderService --> Controller : IllegalArgumentException
+  Controller --> User : R.error("未找到指定的店主")
+end
+@enduml
+
+' ---------------------------------------------------------------------------
+@startuml CollaborationDiagram
+title 订单提交流程协作图
+
+actor User
+object OrderController
+object OrderService
+object OrderFileStorageService
+object OwnerService
+object UserService
+object OrderMapper
+
+User -> OrderController : 1: submitOrder()
+OrderController -> OrderService : 2: validate & delegate
+OrderService -> OrderFileStorageService : 3: store()
+OrderService -> OwnerService : 4: findById()
+OrderService -> UserService : 5: updateContact()
+OrderService -> OrderMapper : 6: insert(order)
+OrderController <-- OrderService : 7: Order result
+User <-- OrderController : 8: R.ok(order)
+@enduml
+
+' ---------------------------------------------------------------------------
+@startuml ActivityDiagram
+title 店主/管理员受理订单活动图
+
+start
+:接收受理请求 (orderId, operatorId, role);
+if (订单存在?) then (是)
+  if (具备权限?) then (是)
+    if (状态为pending?) then (是)
+      :设置状态=accepted;
+      :写入acceptedAt/acceptedBy/acceptNote;
+      :orderMapper.updateById(order);
+      stop
+    else (否)
+      :抛出 IllegalStateException("当前状态不支持再次受理");
+      stop
+    endif
+  else (否)
+    :抛出 IllegalArgumentException("无权操作该订单");
+    stop
+  endif
+else (否)
+  :抛出 IllegalArgumentException("未找到订单");
+  stop
+endif
+@enduml
+
+' ---------------------------------------------------------------------------
+@startuml OwnerState
+title 店主账号状态机
+
+[*] --> Draft : 提交资料
+Draft --> PENDING : OwnerAuthController.register()
+PENDING --> APPROVED : Admin /owners/{id}/approve
+PENDING --> REJECTED : Admin /owners/{id}/reject
+REJECTED --> PENDING : 资料修订后重新提交
+APPROVED --> PENDING : 管理员要求重新审核\n(OwnerService.updateStatus)
+APPROVED --> [*] : 账号启用
+REJECTED --> [*] : 账号停用
+@enduml
+
+' ---------------------------------------------------------------------------
+@startuml UseCaseDiagram
+title Didi Print 后端用例图
+
+actor "学生用户" as Student
+actor "打印店主" as OwnerActor
+actor "系统管理员" as AdminActor
+
+rectangle BackendUseCases {
+  usecase "注册/登录用户\n(UserAuthController)" as UC_UserAuth
+  usecase "浏览打印机 & 价格\n(PrinterController.list)" as UC_BrowsePrinters
+  usecase "提交打印订单\n(OrderController.submitOrder)" as UC_SubmitOrder
+  usecase "下载自己的文件\n(OrderController.downloadOrderFile)" as UC_DownloadFile
+
+  usecase "店主注册/登录\n(OwnerAuthController)" as UC_OwnerAuth
+  usecase "维护打印机\n(PrinterController CRUD)" as UC_ManagePrinter
+  usecase "接单确认\n(OrderController.acceptOrder)" as UC_AcceptOrder
+
+  usecase "管理员登录\n(AdminAuthController)" as UC_AdminAuth
+  usecase "审核店主\n(OwnerController.approve/reject)" as UC_ReviewOwner
+  usecase "管理打印店主档案\n(OwnerController CRUD)" as UC_ManageOwner
+  usecase "删除打印机\n(PrinterController.delete)" as UC_DeletePrinter
+}
+
+Student --> UC_UserAuth
+Student --> UC_BrowsePrinters
+Student --> UC_SubmitOrder
+Student --> UC_DownloadFile
+
+OwnerActor --> UC_OwnerAuth
+OwnerActor --> UC_ManagePrinter
+OwnerActor --> UC_AcceptOrder
+
+AdminActor --> UC_AdminAuth
+AdminActor --> UC_ReviewOwner
+AdminActor --> UC_ManageOwner
+AdminActor --> UC_DeletePrinter
+
+UC_AcceptOrder ..> UC_SubmitOrder : <<extends>>\n基于已存在订单
+UC_DeletePrinter ..> UC_ManagePrinter : <<extends>>\n仅管理员
+@enduml
+

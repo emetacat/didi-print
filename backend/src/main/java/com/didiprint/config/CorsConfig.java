@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
@@ -47,8 +48,9 @@ public class CorsConfig implements WebMvcConfigurer {
 
         // Admin auth endpoints: only allow admin origins
         if (!adminOrigins.isEmpty()) {
+            String[] adminOriginArray = Objects.requireNonNull(adminOrigins.toArray(String[]::new));
             registry.addMapping("/api/v1/admin-auth/**")
-                    .allowedOrigins(adminOrigins.toArray(String[]::new))
+                    .allowedOrigins(adminOriginArray)
                     .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                     .allowCredentials(true)
                     .maxAge(3600);
@@ -57,8 +59,9 @@ public class CorsConfig implements WebMvcConfigurer {
         // Shared APIs: allow both public and admin origins when defined
         List<String> all = mergeOrigins(publicOrigins, adminOrigins);
         if (!all.isEmpty()) {
+            String[] allOriginArray = Objects.requireNonNull(all.toArray(String[]::new));
             registry.addMapping("/api/**")
-                    .allowedOrigins(all.toArray(String[]::new))
+                    .allowedOrigins(allOriginArray)
                     .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                     .allowCredentials(true)
                     .maxAge(3600);

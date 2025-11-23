@@ -2,15 +2,11 @@ package com.didiprint.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.didiprint.entity.Dormitory;
 import com.didiprint.entity.Owner;
 import com.didiprint.mapper.OwnerMapper;
-import com.didiprint.model.DormitorySelection;
-import com.didiprint.service.DormitoryService;
 import com.didiprint.service.OwnerService;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Locale;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -25,19 +21,15 @@ public class OwnerServiceImpl implements OwnerService {
     @Autowired
     private OwnerMapper ownerMapper;
 
-    @Autowired
-    private DormitoryService dormitoryService;
-
     @Override
     public Owner create(Owner owner) {
         LocalDateTime now = LocalDateTime.now();
         normalize(owner);
-        applyDormitory(owner);
         owner.setCreatedAt(now);
         owner.setUpdatedAt(now);
         owner.setStatus(resolveStatus(owner.getStatus(), STATUS_APPROVED));
         ownerMapper.insert(owner);
-        return decorateOwner(owner);
+        return ownerMapper.selectById(owner.getId());
     }
 
     @Override
@@ -48,19 +40,16 @@ public class OwnerServiceImpl implements OwnerService {
         }
         owner.setId(id);
         normalize(owner);
-        applyDormitory(owner);
         owner.setStatus(resolveStatus(owner.getStatus(), existing.getStatus()));
         owner.setCreatedAt(existing.getCreatedAt());
         owner.setUpdatedAt(LocalDateTime.now());
         ownerMapper.updateById(owner);
-        Owner updated = ownerMapper.selectById(id);
-        return decorateOwner(updated);
+        return ownerMapper.selectById(id);
     }
 
     @Override
     public Owner findById(Long id) {
-        Owner owner = ownerMapper.selectById(id);
-        return decorateOwner(owner);
+        return ownerMapper.selectById(id);
     }
 
     @Override
@@ -70,8 +59,7 @@ public class OwnerServiceImpl implements OwnerService {
         }
         QueryWrapper<Owner> wrapper = new QueryWrapper<>();
         wrapper.eq("phone", phone.trim());
-        Owner owner = ownerMapper.selectOne(wrapper);
-        return decorateOwner(owner);
+        return ownerMapper.selectOne(wrapper);
     }
 
     @Override
@@ -79,22 +67,18 @@ public class OwnerServiceImpl implements OwnerService {
         Page<Owner> p = new Page<>(page, size);
         QueryWrapper<Owner> qw = new QueryWrapper<>();
         if (keyword != null && !keyword.isBlank()) {
-            qw.like("name", keyword)
+            String kw = keyword.trim();
+            qw.and(w -> w.like("name", kw)
                     .or()
-                    .like("phone", keyword)
+                    .like("phone", kw)
                     .or()
-                    .like("dormitory_room", keyword);
+                    .like("address_line", kw));
         }
         String normalizedStatus = resolveStatus(status, null);
         if (normalizedStatus != null) {
             qw.eq("status", normalizedStatus);
         }
-        Page<Owner> result = ownerMapper.selectPage(p, qw);
-        List<Owner> records = result.getRecords();
-        if (records != null) {
-            records.replaceAll(this::decorateOwner);
-        }
-        return result;
+        return ownerMapper.selectPage(p, qw);
     }
 
     @Override
@@ -112,7 +96,7 @@ public class OwnerServiceImpl implements OwnerService {
         owner.setStatus(normalized);
         owner.setUpdatedAt(LocalDateTime.now());
         ownerMapper.updateById(owner);
-        return decorateOwner(ownerMapper.selectById(id));
+        return ownerMapper.selectById(id);
     }
 
     private void normalize(Owner owner) {
@@ -128,67 +112,15 @@ public class OwnerServiceImpl implements OwnerService {
         if (owner.getDeliveryThreshold() == null) {
             owner.setDeliveryThreshold(BigDecimal.ZERO);
         }
+        if (owner.getServiceRadiusKm() == null) {
+            owner.setServiceRadiusKm(BigDecimal.ZERO);
+        }
         if (owner.getContact() != null) {
-            owner.setContact(owner.getContact().trim().toUpperCase());
+            owner.setContact(owner.getContact().trim().toUpperCase(Locale.ROOT));
         }
-    }
-
-    private void applyDormitory(Owner owner) {
-        if (owner == null) {
-            return;
+        if (owner.getAddressLine() != null) {
+            owner.setAddressLine(owner.getAddressLine().trim());
         }
-        DormitorySelection selection = owner.getDormitorySelection();
-        if (selection != null) {
-            DormitorySelection normalized = selection.normalized();
-            Dormitory dormitory = dormitoryService.findOrCreate(
-                    normalized.getArea(),
-                    normalized.getSection(),
-                    normalized.getBuilding(),
-                    normalized.getRoomNumber());
-            if (dormitory != null) {
-                owner.setDormitoryId(dormitory.getId());
-                owner.setDormitoryRoom(dormitory.getRoomNumber());
-                owner.setDormitorySelection(new DormitorySelection(
-                        dormitory.getArea(),
-                        dormitory.getSection(),
-                        dormitory.getBuilding(),
-                        dormitory.getRoomNumber()));
-                return;
-            }
-        }
-
-        if (owner.getDormitoryId() != null) {
-            Dormitory dormitory = dormitoryService.findById(owner.getDormitoryId());
-            if (dormitory != null) {
-                owner.setDormitoryRoom(dormitory.getRoomNumber());
-                owner.setDormitorySelection(new DormitorySelection(
-                        dormitory.getArea(),
-                        dormitory.getSection(),
-                        dormitory.getBuilding(),
-                        dormitory.getRoomNumber()));
-            }
-        }
-    }
-
-    private Owner decorateOwner(Owner owner) {
-        if (owner == null) {
-            return null;
-        }
-        if (owner.getDormitorySelection() != null) {
-            return owner;
-        }
-        if (owner.getDormitoryId() != null) {
-            Dormitory dormitory = dormitoryService.findById(owner.getDormitoryId());
-            if (dormitory != null) {
-                owner.setDormitorySelection(new DormitorySelection(
-                        dormitory.getArea(),
-                        dormitory.getSection(),
-                        dormitory.getBuilding(),
-                        dormitory.getRoomNumber()));
-                owner.setDormitoryRoom(dormitory.getRoomNumber());
-            }
-        }
-        return owner;
     }
 
     private String resolveStatus(String status, String fallback) {

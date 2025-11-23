@@ -2,195 +2,210 @@
   <section class="submit-shell">
     <div class="form-card">
       <header class="form-header">
-        <h1>提交打印订单</h1>
-        <p>上传文件、填写联系人和宿舍信息，选择配送或自取方式即可提交。</p>
+        <h1>Submit print request</h1>
+        <p>Upload one or more files, set paper, color, copies, n-up and page range per file. The platform will auto-match an onboarding owner to print.</p>
       </header>
 
       <form class="form-grid" @submit.prevent="onSubmit">
         <section class="form-section">
-          <h2>选择打印机</h2>
-          <label>
-            打印设备
-            <select v-model="form.printerId" required>
-              <option value="" disabled>请选择打印机</option>
-              <option v-for="printer in printers" :key="printer.id" :value="String(printer.id)">
-                {{ printer.brand }} {{ printer.model }}（店主 #{{ printer.ownerId }}）
-              </option>
-            </select>
+          <h2>Upload files</h2>
+          <label class="file-input">
+            <input
+              type="file"
+              multiple
+              accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png"
+              @change="onFilesChange"
+            />
+            <span>Select files, supports Word/Excel/PDF/PNG/JPG, each up to 30 MB</span>
           </label>
-          <label>
-            纸张规格
-            <input v-model="form.paperType" type="text" placeholder="例如 A4 / A3" />
-          </label>
-          <div class="field-group">
-            <label class="inline">
-              <input type="checkbox" v-model="form.duplex" />
-              双面打印
-            </label>
-            <label class="inline">
-              <input type="checkbox" v-model="form.color" true-value="color" false-value="mono" />
-              彩色打印
-            </label>
-          </div>
-          <div v-if="currentOwner" class="owner-hint">
-            <h3>店主信息</h3>
-            <p>联系人：{{ currentOwner.name }}（{{ currentOwner.phone }}）</p>
-            <p>宿舍：{{ ownerDormitoryLabel }}</p>
+          <p v-if="!printItems.length" class="hint">Please upload at least one file</p>
+          <div v-else class="file-list">
+            <article v-for="item in printItems" :key="item.id" class="file-card">
+              <header class="file-head">
+                <div class="file-meta">
+                  <strong>{{ item.name }}</strong>
+                  <small>{{ item.type || 'Unknown type' }} · {{ formatSize(item.size) }}</small>
+                </div>
+                <button type="button" class="link-btn" @click="removeFile(item.id)">Remove</button>
+              </header>
+
+              <div class="file-settings">
+                <div class="field-row">
+                  <label>
+                    Paper size
+                    <select v-model="item.config.paperSize">
+                      <option v-for="opt in paperSizeOptions(item)" :key="opt" :value="opt">
+                        {{ opt }}
+                      </option>
+                    </select>
+                  </label>
+                  <label>
+                    Paper type
+                    <select v-model="item.config.paperCategory">
+                      <option value="plain">Plain paper</option>
+                      <option value="photo">Photo paper</option>
+                    </select>
+                  </label>
+                  <label>
+                    Color
+                    <div class="segmented">
+                      <button
+                        type="button"
+                        :class="{ active: item.config.color === 'mono' }"
+                        @click="item.config.color = 'mono'"
+                      >
+                        Monochrome
+                      </button>
+                      <button
+                        type="button"
+                        :class="{ active: item.config.color === 'color' }"
+                        @click="item.config.color = 'color'"
+                      >
+                        Color
+                      </button>
+                    </div>
+                  </label>
+                </div>
+
+                <div class="field-row">
+                  <label>
+                    Copies
+                    <div class="counter">
+                      <button type="button" @click="changeCopies(item, -1)">-</button>
+                      <input type="number" min="1" v-model.number="item.config.copies" />
+                      <button type="button" @click="changeCopies(item, 1)">+</button>
+                    </div>
+                  </label>
+                  <label>
+                    N-up (shrink)
+                    <select v-model.number="item.config.pagesPerSheet">
+                      <option v-for="option in multipageOptions" :key="option" :value="option">
+                        {{ option }} page(s) per sheet
+                      </option>
+                    </select>
+                  </label>
+                  <label>
+                    Print range
+                    <div class="range">
+                      <div class="segmented">
+                        <button
+                          type="button"
+                          :class="{ active: item.config.rangeType === 'all' }"
+                          @click="setRangeType(item, 'all')"
+                        >
+                          Continuous pages
+                        </button>
+                        <button
+                          type="button"
+                          :class="{ active: item.config.rangeType === 'custom' }"
+                          @click="setRangeType(item, 'custom')"
+                        >
+                          Specific pages
+                        </button>
+                      </div>
+                      <div v-if="item.config.rangeType === 'custom'" class="range-inputs">
+                        <input
+                          type="number"
+                          min="1"
+                          v-model.number="item.config.pageFrom"
+                          @blur="normalizeRange(item)"
+                        />
+                        <span>-</span>
+                        <input
+                          type="number"
+                          min="1"
+                          v-model.number="item.config.pageTo"
+                          @blur="normalizeRange(item)"
+                        />
+                      </div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+            </article>
           </div>
         </section>
 
         <section class="form-section">
-          <h2>打印明细</h2>
-          <div class="field-row">
-            <label>
-              页数
-              <input v-model.number="form.subtotalPages" type="number" min="1" required />
-            </label>
-            <label>
-              份数
-              <input v-model.number="form.copies" type="number" min="1" required />
-            </label>
-          </div>
+          <h2>Contact & pickup</h2>
+          <p class="hint-text">System will auto-match an owner to process the job; collect with the order code.</p>
           <label>
-            备注
-            <textarea
-              v-model="form.note"
-              rows="3"
-              placeholder="填写装订、裁切等额外需求"
-            ></textarea>
-          </label>
-        </section>
-
-        <section class="form-section">
-          <h2>联系人与宿舍</h2>
-          <label>
-            联系人
-            <input v-model="form.contactName" type="text" placeholder="例如 李同学" required />
+            Contact name
+            <input v-model="form.contactName" type="text" placeholder="e.g. Alex" required />
           </label>
           <label>
-            联系电话
+            Contact phone
             <input
               v-model="form.contactPhone"
               type="tel"
               required
               maxlength="11"
               pattern="^1[3-9]\\d{9}$"
-              placeholder="11 位手机号"
+              placeholder="11 digit mobile"
             />
           </label>
-
-          <fieldset class="dormitory-block">
-            <legend>宿舍位置</legend>
-            <div class="field-row narrow">
-              <label>
-                校区
-                <select v-model="form.dormitory.area" required>
-                  <option value="" disabled>请选择校区</option>
-                  <option v-for="option in campusOptions" :key="option.value" :value="option.value">
-                    {{ option.label }}
-                  </option>
-                </select>
-              </label>
-              <label>
-                分区
-                <select v-model="form.dormitory.section" required>
-                  <option value="" disabled>请选择分区</option>
-                  <option
-                    v-for="option in sectionOptions"
-                    :key="option.value"
-                    :value="option.value"
-                  >
-                    {{ option.label }}
-                  </option>
-                </select>
-              </label>
-            </div>
-            <div class="field-row narrow">
-              <label>
-                楼栋
-                <select v-model="form.dormitory.building" :disabled="buildingOptions.length === 0">
-                  <option value="">
-                    {{ buildingOptions.length === 0 ? '无（独栋）' : '请选择楼栋' }}
-                  </option>
-                  <option v-for="option in buildingOptions" :key="option" :value="option">
-                    {{ option }}
-                  </option>
-                </select>
-              </label>
-              <label>
-                宿舍号
-                <input
-                  v-model="form.dormitory.roomNumber"
-                  type="text"
-                  inputmode="numeric"
-                  maxlength="3"
-                  required
-                  placeholder="例如 944"
-                  @input="onRoomNumberInput"
-                />
-                <small class="hint">请输入 3 位数字，首位不能为 0</small>
-              </label>
-            </div>
-          </fieldset>
-        </section>
-
-        <section class="form-section">
-          <h2>文件上传</h2>
-          <label class="file-input">
-            <input
-              type="file"
-              accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png"
-              @change="onFileChange"
-            />
-            <span v-if="fileName">{{ fileName }}</span>
-            <span v-else>请选择文件，单个文件不超过 30 MB</span>
+          <label>
+            Pickup / delivery address
+            <textarea
+              v-model="form.contactAddress"
+              rows="2"
+              required
+              placeholder="Please provide a detailed address"
+            ></textarea>
           </label>
-        </section>
-
-        <section class="form-section">
-          <h2>交付方式</h2>
           <div class="delivery-options">
             <label class="delivery-item">
               <input type="radio" value="self_pickup" v-model="form.delivery" />
               <div>
-                <strong>自取</strong>
-                <span>到店主宿舍门口或双方约定地点领取</span>
+                <strong>Pick up</strong>
+                <span>Collect at store or agreed location with the order code</span>
               </div>
             </label>
-            <label
-              v-if="currentOwner?.supportDelivery"
-              class="delivery-item"
-            >
+            <label class="delivery-item">
               <input type="radio" value="delivery" v-model="form.delivery" />
               <div>
-                <strong>配送上门</strong>
-                <span>+￥{{ deliveryFeeText }}（满￥{{ deliveryThresholdText }} 可约配送）</span>
+                <strong>Delivery</strong>
+                <span>Owner will confirm delivery method and fee</span>
               </div>
             </label>
           </div>
-          <ul v-if="policyMessages.length" class="policy-hints">
-            <li v-for="(msg, index) in policyMessages" :key="index">{{ msg }}</li>
-          </ul>
+          <label>
+            Note
+            <textarea v-model="form.note" rows="3" placeholder="Binding or sequencing instructions"></textarea>
+          </label>
+          <div v-if="currentOwner" class="owner-hint">
+            <h3>Matched owner</h3>
+            <p>Contact: {{ currentOwner.name }} / {{ currentOwner.phone }}</p>
+            <p>Address: {{ ownerLocationLabel }}</p>
+            <p v-if="currentOwner.supportDelivery">
+              Delivery: ￥{{ formatCurrency(currentOwner.deliveryFee) }}
+              <span v-if="currentOwner.deliveryThreshold">
+                / free over ￥{{ formatCurrency(currentOwner.deliveryThreshold) }}
+              </span>
+              <span v-if="currentOwner.serviceRadiusKm">
+                (within {{ currentOwner.serviceRadiusKm }} km)
+              </span>
+            </p>
+          </div>
         </section>
 
         <section class="form-section summary">
-          <h2>费用预览</h2>
+          <h2>Confirm order</h2>
           <div class="summary-row">
-            <span>打印费用</span>
-            <strong>￥{{ subtotalPriceText }}</strong>
+            <span>File count</span>
+            <strong>{{ printItems.length }}</strong>
           </div>
           <div class="summary-row">
-            <span>配送费用</span>
-            <strong>￥{{ deliveryChargeText }}</strong>
+            <span>Total copies</span>
+            <strong>{{ totalCopies }}</strong>
           </div>
-          <div class="summary-row total">
-            <span>合计</span>
-            <strong>￥{{ totalPriceText }}</strong>
+          <div class="summary-row">
+            <span>Range</span>
+            <strong>{{ rangeSummary }}</strong>
           </div>
-          <p v-if="!file" class="hint">请先上传待打印文件</p>
           <p v-if="submitError" class="error">{{ submitError }}</p>
-          <button class="submit-btn" type="submit" :disabled="submitting || !file">
-            {{ submitting ? '提交中...' : '确认提交订单' }}
+          <button class="submit-btn" type="submit" :disabled="submitting || !printItems.length || !form.contactAddress">
+            {{ submitting ? 'Submitting...' : 'Confirm order' }}
           </button>
         </section>
       </form>
@@ -201,57 +216,36 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { fetchPrinters } from '@/services/printerService';
 import { fetchOwners } from '@/services/ownerService';
+import { fetchPrinters } from '@/services/printerService';
 import { submitOrder } from '@/services/orderService';
 
 const router = useRouter();
 
-const campusOptions = [{ label: '南通校区', value: '南通校区' }];
-const sectionOptionMap = {
-  南通校区: [
-    { label: '男生公寓', value: '男生公寓' },
-    { label: '女生公寓', value: '女生公寓' },
-    { label: '专家楼-男(东)', value: '专家楼-男(东)' },
-    { label: '专家楼-女(西)', value: '专家楼-女(西)' },
-    { label: '健康1号公寓-男(东)', value: '健康1号公寓-男(东)' },
-    { label: '健康1号公寓-女(西)', value: '健康1号公寓-女(西)' }
-  ]
-};
-
-function createSequentialBuildings(total) {
-  return Array.from({ length: total }, (_, idx) => `${idx + 1}号楼`);
-}
-
-const buildingOptionMap = {
-  男生公寓: createSequentialBuildings(10),
-  女生公寓: createSequentialBuildings(8),
-  '专家楼-男(东)': [],
-  '专家楼-女(西)': [],
-  '健康1号公寓-男(东)': [],
-  '健康1号公寓-女(西)': []
-};
-
 const printers = ref([]);
 const owners = ref([]);
-const file = ref(null);
-const fileName = ref('');
+const printItems = ref([]);
 const submitting = ref(false);
 const submitError = ref('');
 
-const form = reactive(createInitialForm());
+const multipageOptions = [1, 2, 4, 6, 9];
+const docPaperSizes = ['A4', 'A3'];
+const photoPaperSizes = ['3-inch', '5-inch', '6-inch'];
+
+const form = reactive({
+  ownerId: '',
+  printerId: '',
+  delivery: 'self_pickup',
+  note: '',
+  contactName: '',
+  contactPhone: '',
+  contactAddress: ''
+});
 
 const ownerMap = computed(() => {
   const map = new Map();
-  owners.value.forEach((owner) => {
-    map.set(owner.id, owner);
-  });
+  owners.value.forEach((owner) => map.set(owner.id, owner));
   return map;
-});
-
-const currentPrinter = computed(() => {
-  const id = Number(form.printerId);
-  return printers.value.find((printer) => printer.id === id);
 });
 
 const currentOwner = computed(() => {
@@ -259,74 +253,31 @@ const currentOwner = computed(() => {
   return ownerMap.value.get(id);
 });
 
-const sectionOptions = computed(() => sectionOptionMap[form.dormitory.area] ?? []);
-const buildingOptions = computed(() => {
-  const base = buildingOptionMap[form.dormitory.section] ?? [];
-  const list = [...base];
-  if (form.dormitory.building && !list.includes(form.dormitory.building)) {
-    list.push(form.dormitory.building);
-  }
-  return list;
-});
-
-const ownerDormitoryLabel = computed(() =>
-  formatDormitory(currentOwner.value?.dormitorySelection)
+const ownerLocationLabel = computed(
+  () => currentOwner.value?.addressLine?.trim() || 'No address provided'
 );
 
-const pricePerPage = computed(() => {
-  if (!currentPrinter.value) return 0;
-  const key = form.color === 'color' ? 'colorPrice' : 'blackPrice';
-  return Number(currentPrinter.value[key] ?? 0);
-});
-
-const subtotalPrice = computed(() => {
-  const pages = Number(form.subtotalPages) || 0;
-  const copies = Number(form.copies) || 0;
-  return +(pricePerPage.value * pages * copies).toFixed(2);
-});
-
-const deliveryFee = computed(() => {
-  if (form.delivery !== 'delivery' || !currentOwner.value?.supportDelivery) return 0;
-  return Number(currentOwner.value.deliveryFee ?? 0);
-});
-
-const totalPrice = computed(() => +(subtotalPrice.value + deliveryFee.value).toFixed(2));
-
-const subtotalPriceText = computed(() => subtotalPrice.value.toFixed(2));
-const deliveryChargeText = computed(() => deliveryFee.value.toFixed(2));
-const totalPriceText = computed(() => totalPrice.value.toFixed(2));
-
-const deliveryFeeText = computed(() =>
-  currentOwner.value ? Number(currentOwner.value.deliveryFee ?? 0).toFixed(2) : '0.00'
-);
-const deliveryThresholdText = computed(() =>
-  currentOwner.value ? Number(currentOwner.value.deliveryThreshold ?? 0).toFixed(2) : '0.00'
+const totalCopies = computed(() =>
+  printItems.value.reduce((sum, item) => sum + Math.max(1, item.config.copies || 1), 0)
 );
 
-const crossGender = computed(() => {
-  const userGender = determineGender(form.dormitory);
-  const ownerGender = determineGender(currentOwner.value?.dormitorySelection);
-  return (
-    userGender !== 'UNKNOWN' &&
-    ownerGender !== 'UNKNOWN' &&
-    userGender !== ownerGender
-  );
+const rangeSummary = computed(() => {
+  if (!printItems.value.length) return 'Not set';
+  const custom = printItems.value.filter((item) => item.config.rangeType === 'custom').length;
+  if (custom === 0) return 'Continuous pages';
+  if (custom === printItems.value.length) return 'Custom pages for all files';
+  return `Custom pages for ${custom} file(s)`;
 });
 
-const policyMessages = computed(() => {
-  if (!crossGender.value) return [];
-  const messages = [];
-  if (form.delivery === 'delivery') {
-    messages.push('跨性别配送仅支持送至宿舍大门口，不可进入寝室。');
-  } else if (form.delivery === 'self_pickup') {
-    messages.push(
-      '跨性别自取仅可在店主宿舍楼下约定时间取件，逾期损坏或丢失由取件人自行负责；预约时间内若发生问题由店主全额退款并免费补印。'
-    );
-  } else {
-    messages.push('跨性别交付请在宿舍大门口完成，避免进入寝室。');
-  }
-  return messages;
-});
+watch(
+  () => printers.value,
+  (list) => {
+    if (!form.printerId && list.length) {
+      assignPrinter(list[0]);
+    }
+  },
+  { deep: true }
+);
 
 watch(
   () => form.printerId,
@@ -334,94 +285,95 @@ watch(
     const printer = printers.value.find((item) => item.id === Number(printerId));
     if (printer) {
       form.ownerId = String(printer.ownerId);
-    } else {
-      form.ownerId = '';
     }
   }
 );
 
-watch(
-  () => form.dormitory.area,
-  (area) => {
-    const sections = sectionOptionMap[area] ?? [];
-    if (!sections.length) {
-      form.dormitory.section = '';
-      form.dormitory.building = '';
-      return;
-    }
-    if (!sections.some((item) => item.value === form.dormitory.section)) {
-      form.dormitory.section = sections[0].value;
-    }
-  },
-  { immediate: true }
-);
+function assignPrinter(printer) {
+  if (!printer) return;
+  form.printerId = String(printer.id);
+  form.ownerId = String(printer.ownerId || '');
+}
 
-watch(
-  () => form.dormitory.section,
-  (section) => {
-    const buildings = buildingOptionMap[section] ?? [];
-    if (!buildings.length) {
-      form.dormitory.building = '';
-      return;
-    }
-    if (!form.dormitory.building || !buildings.includes(form.dormitory.building)) {
-      form.dormitory.building = buildings[0];
-    }
-  },
-  { immediate: true }
-);
+function isPhoto(file) {
+  if (!file) return false;
+  if (file.type?.startsWith('image/')) return true;
+  const lower = file.name?.toLowerCase() || '';
+  return ['.jpg', '.jpeg', '.png', '.gif'].some((ext) => lower.endsWith(ext));
+}
 
-function createInitialForm() {
-  const defaultArea = campusOptions[0]?.value ?? '';
-  const defaultSection = sectionOptionMap[defaultArea]?.[0]?.value ?? '';
-  const defaultBuilding = buildingOptionMap[defaultSection]?.[0] ?? '';
+function paperSizeOptions(item) {
+  return isPhoto(item) ? photoPaperSizes : docPaperSizes;
+}
+
+function createItem(file) {
+  const photo = isPhoto(file);
   return {
-    ownerId: '',
-    printerId: '',
-    paperType: 'A4',
-    color: 'mono',
-    duplex: false,
-    copies: 1,
-    subtotalPages: 1,
-    delivery: 'self_pickup',
-    note: '',
-    contactName: '',
-    contactPhone: '',
-    dormitory: {
-      area: defaultArea,
-      section: defaultSection,
-      building: defaultBuilding,
-      roomNumber: ''
+    id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    file,
+    name: file.name,
+    size: file.size,
+    type: file.type,
+    config: {
+      paperSize: photo ? '6-inch' : 'A4',
+      paperCategory: photo ? 'photo' : 'plain',
+      color: 'mono',
+      copies: 1,
+      pagesPerSheet: 1,
+      rangeType: 'all',
+      pageFrom: 1,
+      pageTo: 1
     }
   };
 }
 
-function determineGender(selection) {
-  if (!selection || !selection.section) return 'UNKNOWN';
-  if (selection.section.includes('男')) return 'MALE';
-  if (selection.section.includes('女')) return 'FEMALE';
-  return 'UNKNOWN';
+function onFilesChange(event) {
+  const files = Array.from(event.target.files || []);
+  const items = files.map((file) => createItem(file));
+  printItems.value = [...printItems.value, ...items];
+  event.target.value = '';
 }
 
-function formatDormitory(selection) {
-  if (!selection) return '未设置';
-  const parts = [
-    selection.area?.trim(),
-    selection.section?.trim(),
-    selection.building?.trim(),
-    selection.roomNumber?.trim()
-  ].filter(Boolean);
-  return parts.length ? parts.join('-') : '未设置';
+function removeFile(id) {
+  printItems.value = printItems.value.filter((item) => item.id !== id);
 }
 
-function onRoomNumberInput(event) {
-  form.dormitory.roomNumber = event.target.value.replace(/\D/g, '').slice(0, 3);
+function changeCopies(item, delta) {
+  const next = (item.config.copies || 1) + delta;
+  item.config.copies = next < 1 ? 1 : next;
 }
 
-function onFileChange(event) {
-  const [selected] = event.target.files;
-  file.value = selected || null;
-  fileName.value = selected ? selected.name : '';
+function setRangeType(item, type) {
+  item.config.rangeType = type;
+  if (type === 'all') {
+    item.config.pageFrom = 1;
+    item.config.pageTo = 1;
+  }
+}
+
+function normalizeRange(item) {
+  const from = Math.max(1, Number(item.config.pageFrom) || 1);
+  const to = Math.max(from, Number(item.config.pageTo) || from);
+  item.config.pageFrom = from;
+  item.config.pageTo = to;
+}
+
+function formatSize(size) {
+  if (!size && size !== 0) return '';
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatCurrency(value) {
+  if (value === null || value === undefined) {
+    return '0.00';
+  }
+  const num = Number(value);
+  if (Number.isNaN(num)) {
+    return '0.00';
+  }
+  return num.toFixed(2);
 }
 
 async function loadOptions() {
@@ -431,71 +383,99 @@ async function loadOptions() {
       fetchOwners({ page: 1, size: 100 })
     ]);
     printers.value = printerRes.records ?? [];
-    owners.value = (ownerRes.records ?? []).map((record) => ({
-      ...record,
-      dormitorySelection: record.dormitorySelection || null
-    }));
+    owners.value = ownerRes.records ?? [];
+    if (!form.printerId && printers.value.length) {
+      assignPrinter(printers.value[0]);
+    }
   } catch (err) {
-    submitError.value = err?.message || '加载打印资源失败，请稍后再试';
+    submitError.value = err?.message || 'Failed to load printers/owners, please retry later';
   }
 }
 
 function buildUserNote() {
-  return form.note?.trim() || undefined;
+  const base = form.note?.trim() || '';
+  const detail = printItems.value
+    .map((item, index) => {
+      const cfg = item.config;
+      const range =
+        cfg.rangeType === 'custom'
+          ? `pages ${cfg.pageFrom} - ${cfg.pageTo}`
+          : 'continuous pages';
+      return `${index + 1}. ${item.name} (${cfg.paperSize}/${
+        cfg.paperCategory === 'photo' ? 'photo' : 'plain'
+      }, ${cfg.color === 'color' ? 'color' : 'mono'}, ${cfg.pagesPerSheet}up, ${cfg.copies} copy, ${range})`;
+    })
+    .join('; ');
+  return [base, detail].filter(Boolean).join('\n');
 }
 
-function validateRoomNumber() {
-  return /^[1-9][0-9]{2}$/.test(form.dormitory.roomNumber);
+function estimateSubtotalPages() {
+  if (!printItems.value.length) return 1;
+  return printItems.value.reduce((sum, item) => {
+    const cfg = item.config;
+    const pages =
+      cfg.rangeType === 'custom'
+        ? Math.max(1, (cfg.pageTo || 1) - (cfg.pageFrom || 1) + 1)
+        : 1;
+    return sum + pages * Math.max(1, cfg.copies || 1);
+  }, 0);
 }
 
 async function onSubmit() {
-  if (!currentPrinter.value || !currentOwner.value) {
-    submitError.value = '请选择打印设备';
+  if (!printItems.value.length) {
+    submitError.value = 'Please upload at least one file';
     return;
   }
-  if (!validateRoomNumber()) {
-    submitError.value = '请正确填写 3 位宿舍号（不能以 0 开头）';
+  if (!form.contactAddress.trim()) {
+    submitError.value = 'Please fill pickup/delivery address';
     return;
   }
-  if (!file.value) {
-    submitError.value = '请上传待打印文件';
+  if (!form.printerId) {
+    submitError.value = 'No available printer for now, please retry later';
     return;
   }
   submitError.value = '';
   submitting.value = true;
 
   const payload = {
-    ownerId: Number(form.ownerId),
-    printerId: Number(form.printerId),
-    paperType: form.paperType || undefined,
-    color: form.color === 'color' ? 'color' : 'mono',
-    duplex: Boolean(form.duplex),
-    copies: Number(form.copies),
-    subtotalPages: Number(form.subtotalPages),
-    subtotalPrice: subtotalPrice.value,
+    ownerId: Number(form.ownerId) || null,
+    printerId: Number(form.printerId) || null,
+    paperType: printItems.value[0]?.config.paperSize || undefined,
+    color: printItems.value[0]?.config.color === 'color' ? 'color' : 'mono',
+    duplex: false,
+    copies: printItems.value[0]?.config.copies || 1,
+    subtotalPages: estimateSubtotalPages(),
+    subtotalPrice: 0,
     delivery: form.delivery,
-    deliveryFee: deliveryFee.value,
-    totalPrice: totalPrice.value,
+    deliveryFee: 0,
+    totalPrice: 0,
     note: buildUserNote(),
     contactName: form.contactName.trim(),
     contactPhone: form.contactPhone.trim(),
-    dormitory: {
-      area: form.dormitory.area,
-      section: form.dormitory.section,
-      building: form.dormitory.building || null,
-      roomNumber: form.dormitory.roomNumber
-    }
+    contactAddress: form.contactAddress.trim(),
+    printItems: printItems.value.map((item) => ({
+      name: item.name,
+      paperSize: item.config.paperSize,
+      paperCategory: item.config.paperCategory,
+      color: item.config.color,
+      copies: item.config.copies,
+      pagesPerSheet: item.config.pagesPerSheet,
+      rangeType: item.config.rangeType,
+      pageFrom: item.config.pageFrom,
+      pageTo: item.config.pageTo
+    }))
   };
 
   try {
-    const order = await submitOrder(payload, file.value);
+    const files = printItems.value.map((item) => item.file);
+    const order = await submitOrder(payload, files);
     router.push({
       name: 'user-success',
       params: { orderId: order?.id ?? '' },
       query: { owner: order?.ownerId ?? form.ownerId }
     });
   } catch (err) {
-    submitError.value = err?.response?.data?.msg || err?.message || '提交失败，请稍后再试';
+    submitError.value = err?.response?.data?.msg || err?.message || 'Submit failed, please retry later';
   } finally {
     submitting.value = false;
   }
@@ -508,14 +488,16 @@ onMounted(loadOptions);
 .submit-shell {
   display: flex;
   justify-content: center;
-  padding: 24px;
+  padding: 40px 32px;
 }
 
 .form-card {
-  width: min(940px, 100%);
+  width: min(1120px, 100%);
   background: #fff;
   border-radius: 28px;
-  padding: 32px;
+  padding: 40px;
+  box-sizing: border-box;
+  overflow: hidden;
   box-shadow: 0 28px 64px rgba(14, 116, 144, 0.16);
   display: flex;
   flex-direction: column;
@@ -555,7 +537,6 @@ onMounted(loadOptions);
 
 .form-section h2 {
   margin: 0;
-  font-size: 1.25rem;
   color: #0f172a;
 }
 
@@ -569,6 +550,8 @@ onMounted(loadOptions);
 input,
 select,
 textarea {
+  width: 100%;
+  box-sizing: border-box;
   padding: 12px 14px;
   border-radius: 12px;
   border: 1px solid rgba(148, 163, 184, 0.4);
@@ -583,60 +566,111 @@ textarea {
 .field-row {
   display: flex;
   gap: 16px;
+  flex-wrap: wrap;
 }
 
-.field-row.narrow {
+.file-list {
+  display: flex;
+  flex-direction: column;
   gap: 14px;
 }
 
-.field-group {
-  display: flex;
-  gap: 20px;
-}
-
-.field-group .inline {
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
-}
-
-.owner-hint {
-  background: rgba(59, 130, 246, 0.1);
+.file-card {
+  border: 1px solid rgba(148, 163, 184, 0.35);
   border-radius: 16px;
-  padding: 12px 16px;
-  color: #1e3a8a;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.owner-hint h3 {
-  margin: 0;
-  font-size: 1rem;
-}
-
-.dormitory-block {
-  border: 1px dashed rgba(14, 116, 144, 0.3);
-  border-radius: 16px;
-  padding: 16px;
+  padding: 14px;
+  background: #f8fafc;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.dormitory-block legend {
-  font-weight: 600;
-  padding: 0 6px;
+.file-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.hint {
-  margin: 0;
-  color: #be123c;
-}
-
-.hint-text {
+.file-meta small {
+  display: block;
   color: #64748b;
-  font-size: 0.82rem;
+  margin-top: 4px;
+}
+
+.link-btn {
+  border: none;
+  background: none;
+  color: #2563eb;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.file-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.segmented {
+  display: inline-flex;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.segmented button {
+  border: none;
+  background: transparent;
+  padding: 8px 14px;
+  cursor: pointer;
+  color: #0f172a;
+}
+
+.segmented .active {
+  background: #22c55e;
+  color: #fff;
+}
+
+.counter {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(148, 163, 184, 0.6);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.counter button {
+  width: 36px;
+  border: none;
+  background: #f1f5f9;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.counter input {
+  width: 60px;
+  text-align: center;
+  border: none;
+  border-left: 1px solid rgba(148, 163, 184, 0.4);
+  border-right: 1px solid rgba(148, 163, 184, 0.4);
+  padding: 10px 8px;
+}
+
+.range {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.range-inputs {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.range-inputs input {
+  width: 90px;
 }
 
 .file-input {
@@ -679,19 +713,6 @@ textarea {
   font-size: 0.9rem;
 }
 
-.policy-hints {
-  margin: 0;
-  padding-left: 20px;
-  color: #b91c1c;
-  font-size: 0.92rem;
-}
-
-.summary {
-  background: rgba(14, 165, 233, 0.08);
-  border-radius: 16px;
-  padding: 20px;
-}
-
 .summary-row {
   display: flex;
   justify-content: space-between;
@@ -704,9 +725,30 @@ textarea {
   margin-top: 12px;
 }
 
-.summary-row.total {
-  font-size: 1.2rem;
-  font-weight: 700;
+.owner-hint {
+  background: rgba(34, 197, 94, 0.12);
+  border-radius: 16px;
+  padding: 12px 16px;
+  color: #166534;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.owner-hint h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.hint {
+  margin: 0;
+  color: #be123c;
+}
+
+.hint-text {
+  color: #64748b;
+  font-size: 0.9rem;
+  margin: 0;
 }
 
 .error {
@@ -735,13 +777,11 @@ textarea {
 
 @media (max-width: 768px) {
   .form-card {
-    padding: 24px;
+    padding: 20px;
+    width: 100%;
   }
-  .field-row {
-    flex-direction: column;
-  }
-  .field-group {
-    flex-direction: column;
+  .submit-shell {
+    padding: 20px 16px 28px;
   }
 }
 </style>

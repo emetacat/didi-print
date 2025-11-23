@@ -16,10 +16,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.Map;
+import java.util.Objects;
 
-import com.didiprint.dto.OrderCreateRequest;
+import com.didiprint.dto.order.OrderCreateRequest;
 import com.didiprint.entity.Order;
-import com.didiprint.model.DormitorySelection;
 import com.didiprint.service.OrderService;
 import com.didiprint.service.storage.OrderFileStorageService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -37,6 +37,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.http.converter.ResourceHttpMessageConverter;
+import org.springframework.lang.NonNull;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -44,6 +45,9 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 @ExtendWith(MockitoExtension.class)
 class OrderControllerTest {
+
+    private static final @NonNull MediaType JSON_MEDIA_TYPE =
+            Objects.requireNonNull(MediaType.APPLICATION_JSON);
 
     @Mock
     private OrderService orderService;
@@ -61,9 +65,11 @@ class OrderControllerTest {
     void setUp() {
         objectMapper = new ObjectMapper();
         objectMapper.registerModule(new JavaTimeModule());
+        MappingJackson2HttpMessageConverter jsonConverter =
+                new MappingJackson2HttpMessageConverter(Objects.requireNonNull(objectMapper));
         mockMvc = MockMvcBuilders.standaloneSetup(orderController)
                 .setMessageConverters(
-                        new MappingJackson2HttpMessageConverter(objectMapper),
+                        jsonConverter,
                         new ResourceHttpMessageConverter())
                 .build();
     }
@@ -82,7 +88,7 @@ class OrderControllerTest {
         payload.setDelivery("self_pickup");
         payload.setContactName("Test User");
         payload.setContactPhone("13912345678");
-        payload.setDormitory(new DormitorySelection("Test Campus", "North Zone", "B1", "101"));
+        payload.setContactAddress("上海徐汇校区 3 号楼 101 室");
         payload.setNote("course print");
 
         Order saved = buildOrder();
@@ -104,7 +110,7 @@ class OrderControllerTest {
         mockMvc.perform(multipart("/api/v1/orders")
                         .file(jsonPart)
                         .file(filePart)
-                        .requestAttr("jwtClaims", Map.of("id", 1L, "role", "user")))
+                        .requestAttr("jwtClaims", claims(1L, "user")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.id").value(saved.getId()));
@@ -126,7 +132,7 @@ class OrderControllerTest {
         payload.setDelivery("self_pickup");
         payload.setContactName("Guest User");
         payload.setContactPhone("13900001111");
-        payload.setDormitory(new DormitorySelection("Guest Campus", "Guest Section", "G1", "201"));
+        payload.setContactAddress("上海闵行校区 5 号楼 201 室");
 
         Order saved = buildOrder();
         when(orderService.submitOrder(any(OrderCreateRequest.class), any(), isNull())).thenReturn(saved);
@@ -161,13 +167,16 @@ class OrderControllerTest {
         order.setOwnerId(20L);
         when(orderService.findById(1L)).thenReturn(order);
         byte[] content = "file-bytes".getBytes(StandardCharsets.UTF_8);
-        Resource resource = new ByteArrayResource(content);
+        Resource resource = new ByteArrayResource(Objects.requireNonNull(content));
         when(orderFileStorageService.loadAsResource(order.getFileStoredName())).thenReturn(resource);
 
         mockMvc.perform(get("/api/v1/orders/{id}/file", 1L)
-                        .requestAttr("jwtClaims", Map.of("id", 20L, "role", "owner")))
+                        .requestAttr("jwtClaims", claims(20L, "owner")))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Content-Disposition", Matchers.containsString(order.getFileOriginalName())));
+                .andExpect(header().string(
+                        "Content-Disposition",
+                        Objects.requireNonNull(Matchers.containsString(
+                                Objects.requireNonNull(order.getFileOriginalName())))));
     }
 
     @Test
@@ -178,7 +187,7 @@ class OrderControllerTest {
         when(orderService.findById(1L)).thenReturn(order);
 
         mockMvc.perform(get("/api/v1/orders/{id}/file", 1L)
-                        .requestAttr("jwtClaims", Map.of("id", 99L, "role", "user")))
+                        .requestAttr("jwtClaims", claims(99L, "user")))
                 .andExpect(status().isForbidden());
     }
 
@@ -190,9 +199,9 @@ class OrderControllerTest {
 
         String body = "{\"note\":\"收到\"}";
         MockHttpServletRequestBuilder requestBuilder = post("/api/v1/orders/{id}/accept", 1L)
-                .contentType(MediaType.APPLICATION_JSON)
+                .contentType(JSON_MEDIA_TYPE)
                 .content(body)
-                .requestAttr("jwtClaims", Map.of("id", 20L, "role", "owner"));
+                .requestAttr("jwtClaims", claims(20L, "owner"));
 
         mockMvc.perform(requestBuilder)
                 .andExpect(status().isOk())
@@ -209,9 +218,9 @@ class OrderControllerTest {
 
         String body = "{\"note\":\"处理\"}";
         mockMvc.perform(post("/api/v1/orders/{id}/accept", 1L)
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(JSON_MEDIA_TYPE)
                         .content(body)
-                        .requestAttr("jwtClaims", Map.of("id", 99L, "role", "admin")))
+                        .requestAttr("jwtClaims", claims(99L, "admin")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200));
 
@@ -230,5 +239,9 @@ class OrderControllerTest {
         order.setCreatedAt(LocalDateTime.now());
         order.setStatus("pending");
         return order;
+    }
+
+    private @NonNull Map<String, Object> claims(long id, String role) {
+        return Objects.requireNonNull(Map.of("id", id, "role", role));
     }
 }

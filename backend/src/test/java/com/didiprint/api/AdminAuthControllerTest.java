@@ -14,6 +14,7 @@ import com.didiprint.service.session.AdminSessionManager;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.time.LocalDateTime;
+import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,11 +24,15 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.lang.NonNull;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 @ExtendWith(MockitoExtension.class)
 class AdminAuthControllerTest {
+
+    private static final @NonNull MediaType JSON_MEDIA_TYPE =
+            Objects.requireNonNull(MediaType.APPLICATION_JSON);
 
     @Mock
     private AdminService adminService;
@@ -45,8 +50,10 @@ class AdminAuthControllerTest {
     void setUp() {
         objectMapper = new ObjectMapper();
         objectMapper.registerModule(new JavaTimeModule());
+        MappingJackson2HttpMessageConverter messageConverter =
+                new MappingJackson2HttpMessageConverter(Objects.requireNonNull(objectMapper));
         mockMvc = MockMvcBuilders.standaloneSetup(adminAuthController)
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(objectMapper))
+                .setMessageConverters(messageConverter)
                 .build();
     }
 
@@ -61,7 +68,7 @@ class AdminAuthControllerTest {
         String body = "{\"username\":\"admin\",\"password\":\"123456\"}";
 
         mockMvc.perform(post("/api/v1/admin-auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(JSON_MEDIA_TYPE)
                         .content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
@@ -81,7 +88,7 @@ class AdminAuthControllerTest {
         String body = "{\"username\":\"admin\",\"password\":\"wrong\"}";
 
         mockMvc.perform(post("/api/v1/admin-auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
+                        .contentType(JSON_MEDIA_TYPE)
                         .content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(500))

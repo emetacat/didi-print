@@ -1,8 +1,8 @@
 package com.didiprint.api;
 
 import com.didiprint.common.R;
-import com.didiprint.dto.AdminLoginRequest;
-import com.didiprint.dto.AdminLoginResponse;
+import com.didiprint.dto.admin.AdminLoginRequest;
+import com.didiprint.dto.admin.AdminLoginResponse;
 import com.didiprint.entity.Admin;
 import com.didiprint.service.AdminService;
 import com.didiprint.service.session.AdminSessionManager;
@@ -91,4 +91,3 @@ public class AdminAuthController {
         return value;
     }
 }
-

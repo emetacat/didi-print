@@ -1,7 +1,6 @@
 package com.didiprint.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.didiprint.entity.Dormitory;
 import com.didiprint.entity.User;
 import com.didiprint.mapper.UserMapper;
 import com.didiprint.service.UserService;
@@ -32,7 +31,7 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public User updateContactAndDormitory(Long id, String nickname, String phone, Dormitory dormitory) {
+    public User updateContactAndAddress(Long id, String nickname, String phone, String addressLine) {
         if (id == null) {
             return null;
         }
@@ -46,9 +45,8 @@ public class UserServiceImpl implements UserService {
         if (phone != null && !phone.isBlank()) {
             user.setPhone(phone.trim());
         }
-        if (dormitory != null) {
-            user.setDormitoryId(dormitory.getId());
-            user.setDormitoryRoom(dormitory.getRoomNumber());
+        if (addressLine != null && !addressLine.isBlank()) {
+            user.setAddressLine(addressLine.trim());
         }
         user.setUpdatedAt(LocalDateTime.now());
         userMapper.updateById(user);
@@ -68,4 +66,5 @@ public class UserServiceImpl implements UserService {
         wrapper.eq("phone", trimmed).last("LIMIT 1");
         return userMapper.selectOne(wrapper);
     }
+
 }

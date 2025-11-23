@@ -4,8 +4,8 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import com.didiprint.model.DormitorySelection;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
@@ -16,6 +16,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 @TableName("owners")
+@Schema(description = "Printer owner profile")
 public class Owner {
 
     @TableId(type = IdType.AUTO)
@@ -33,11 +34,11 @@ public class Owner {
     @TableField("contact_value")
     private String contactValue;
 
-    @TableField("dormitory_id")
-    private Long dormitoryId;
+    @TableField("address_line")
+    private String addressLine;
 
-    @TableField("dormitory_room")
-    private String dormitoryRoom;
+    @TableField("service_radius_km")
+    private BigDecimal serviceRadiusKm;
 
     @TableField("support_delivery")
     private Boolean supportDelivery;
@@ -48,6 +49,9 @@ public class Owner {
     @TableField("delivery_threshold")
     private BigDecimal deliveryThreshold;
 
+    @TableField("rating")
+    private BigDecimal rating;
+
     @TableField("created_at")
     private LocalDateTime createdAt;
 
@@ -57,6 +61,4 @@ public class Owner {
     @TableField("status")
     private String status;
 
-    @TableField(exist = false)
-    private DormitorySelection dormitorySelection;
 }

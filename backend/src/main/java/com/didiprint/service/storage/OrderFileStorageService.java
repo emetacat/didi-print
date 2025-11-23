@@ -8,6 +8,7 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -66,7 +67,7 @@ public class OrderFileStorageService {
 
         try {
             Path file = rootDirectory.resolve(storedFilename).normalize();
-            Resource resource = new UrlResource(file.toUri());
+            Resource resource = new UrlResource(Objects.requireNonNull(file.toUri()));
             if (resource.exists() && resource.isReadable()) {
                 return resource;
             }
@@ -84,4 +85,3 @@ public class OrderFileStorageService {
         }
     }
 }
-

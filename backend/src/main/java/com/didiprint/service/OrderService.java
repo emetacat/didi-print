@@ -1,6 +1,6 @@
 package com.didiprint.service;
 
-import com.didiprint.dto.OrderCreateRequest;
+import com.didiprint.dto.order.OrderCreateRequest;
 import com.didiprint.entity.Order;
 import org.springframework.web.multipart.MultipartFile;
 

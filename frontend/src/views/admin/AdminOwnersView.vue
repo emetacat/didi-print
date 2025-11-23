@@ -3,9 +3,7 @@
     <header class="view-header">
       <div>
         <h1>店主管理</h1>
-        <p class="subtitle">
-          审核机主资料，确保校区 / 分区 / 楼栋信息准确，方便桌面端与移动端快速匹配订单。
-        </p>
+        <p class="subtitle">维护店主联系方式与地址，方便审核与订单匹配。</p>
       </div>
       <button class="create" @click="openCreate">新增店主</button>
     </header>
@@ -14,7 +12,7 @@
       <input
         v-model="keyword"
         type="search"
-        placeholder="按姓名、电话或宿舍筛选..."
+        placeholder="按名称 / 电话 / 地址搜索..."
         @keyup.enter="loadOwners"
       />
       <button :disabled="loading" @click="loadOwners">
@@ -26,17 +24,20 @@
       :rows="rows"
       :columns="columns"
       :loading="loading"
-      empty-text="尚未录入店主信息"
+      empty-text="暂无店主数据"
     >
-      <template #cell-dormitory="{ row }">
-        <span class="text-muted">{{ formatDormitory(row.dormitorySelection) }}</span>
+      <template #cell-addressLine="{ value }">
+        <span class="text-muted">{{ value || '未填写' }}</span>
+      </template>
+      <template #cell-serviceRadiusKm="{ value }">
+        <span>{{ value ? `${Number(value).toFixed(1)} km` : '—' }}</span>
       </template>
       <template #cell-supportDelivery="{ value }">
         <span :class="['badge', value ? 'yes' : '']">{{ value ? '支持配送' : '仅自取' }}</span>
       </template>
       <template #cell-deliveryFee="{ value }">{{ formatCurrency(value) }}</template>
       <template #cell-deliveryThreshold="{ value }">
-        {{ value ? `${formatCurrency(value)} 起送` : '无' }}
+        {{ value ? `${formatCurrency(value)} 起免配送费` : '—' }}
       </template>
       <template #cell-actions="{ row }">
         <div class="table-actions">
@@ -46,17 +47,12 @@
       </template>
     </DataTable>
 
-    <PaginationBar
-      :page="page"
-      :size="size"
-      :total="total"
-      @update:page="onPageChange"
-    />
+    <PaginationBar :page="page" :size="size" :total="total" @update:page="onPageChange" />
 
     <BaseModal :open="showForm" :title="formTitle" @close="closeForm">
       <form class="form-grid" @submit.prevent="submitForm">
         <label>
-          店主姓名
+          店铺名称
           <input v-model.trim="form.name" type="text" required />
         </label>
         <label>
@@ -68,64 +64,26 @@
           <select v-model="form.contact">
             <option value="WECHAT">微信</option>
             <option value="QQ">QQ</option>
-            <option value="PHONE">手机</option>
+            <option value="PHONE">手机号</option>
           </select>
         </label>
         <label>
           联系账号
           <input v-model.trim="form.contactValue" type="text" required />
         </label>
-
-        <fieldset class="dormitory-fieldset">
-          <legend>宿舍位置</legend>
-          <label>
-            校区
-            <select v-model="form.dormitory.area" required>
-              <option value="" disabled>请选择校区</option>
-              <option v-for="option in campusOptions" :key="option.value" :value="option.value">
-                {{ option.label }}
-              </option>
-            </select>
-          </label>
-          <label>
-            分区
-            <select v-model="form.dormitory.section" required>
-              <option value="" disabled>请选择分区</option>
-              <option
-                v-for="option in sectionOptions"
-                :key="option.value"
-                :value="option.value"
-              >
-                {{ option.label }}
-              </option>
-            </select>
-          </label>
-          <label>
-            楼栋
-            <select v-model="form.dormitory.building" :disabled="buildingOptions.length === 0">
-              <option value="">
-                {{ buildingOptions.length === 0 ? '无（独栋）' : '请选择楼栋' }}
-              </option>
-              <option v-for="option in buildingOptions" :key="option" :value="option">
-                {{ option }}
-              </option>
-            </select>
-          </label>
-          <label>
-            宿舍号
-            <input
-              v-model="form.dormitory.roomNumber"
-              type="text"
-              inputmode="numeric"
-              maxlength="3"
-              required
-              placeholder="例如 944"
-              @input="onRoomNumberInput"
-            />
-            <small class="hint-text">请输入 3 位数字，首位不能为 0</small>
-          </label>
-        </fieldset>
-
+        <label class="wide">
+          店铺地址
+          <textarea
+            v-model.trim="form.addressLine"
+            rows="3"
+            required
+            placeholder="请输入详细地址"
+          ></textarea>
+        </label>
+        <label>
+          服务范围（公里）
+          <input v-model.number="form.serviceRadiusKm" type="number" step="0.1" min="0" />
+        </label>
         <label>
           支持配送
           <select v-model="form.supportDelivery">
@@ -138,7 +96,7 @@
           <input v-model.number="form.deliveryFee" type="number" step="0.01" min="0" />
         </label>
         <label>
-          配送门槛（元）
+          免配送费阈值（元）
           <input v-model.number="form.deliveryThreshold" type="number" step="0.01" min="0" />
         </label>
       </form>
@@ -150,12 +108,8 @@
       </template>
     </BaseModal>
 
-    <BaseModal
-      :open="showDeletePrompt"
-      title="删除确认"
-      @close="showDeletePrompt = false"
-    >
-      <p>确定删除 {{ pendingDelete?.name }} 吗？删除后不可恢复。</p>
+    <BaseModal :open="showDeletePrompt" title="删除确认" @close="showDeletePrompt = false">
+      <p>确定删除 {{ pendingDelete?.name }} 吗？该操作不可撤销。</p>
       <template #footer>
         <button class="secondary" @click="showDeletePrompt = false">取消</button>
         <button class="danger" :disabled="submitting" @click="performDelete">
@@ -167,54 +121,24 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import DataTable from '@/components/DataTable.vue';
 import PaginationBar from '@/components/PaginationBar.vue';
 import BaseModal from '@/components/ui/BaseModal.vue';
-import {
-  createOwner,
-  deleteOwner,
-  fetchOwners,
-  updateOwner
-} from '@/services/ownerService';
+import { createOwner, deleteOwner, fetchOwners, updateOwner } from '@/services/ownerService';
 
 const columns = [
-  { key: 'name', label: '姓名' },
+  { key: 'name', label: '店主' },
   { key: 'phone', label: '电话' },
-  { key: 'contact', label: '联系渠道' },
+  { key: 'contact', label: '联系方式' },
   { key: 'contactValue', label: '联系账号' },
-  { key: 'dormitory', label: '宿舍位置', width: '220px' },
+  { key: 'addressLine', label: '店铺地址', width: '240px' },
+  { key: 'serviceRadiusKm', label: '服务范围', width: '120px' },
   { key: 'supportDelivery', label: '配送', width: '120px' },
   { key: 'deliveryFee', label: '配送费', width: '120px' },
-  { key: 'deliveryThreshold', label: '起送额', width: '120px' },
+  { key: 'deliveryThreshold', label: '免配送费', width: '120px' },
   { key: 'actions', label: '操作', width: '160px' }
 ];
-
-const campusOptions = [{ label: '南通校区', value: '南通校区' }];
-
-const sectionOptionMap = {
-  南通校区: [
-    { label: '男生公寓', value: '男生公寓' },
-    { label: '女生公寓', value: '女生公寓' },
-    { label: '专家楼-男(东)', value: '专家楼-男(东)' },
-    { label: '专家楼-女(西)', value: '专家楼-女(西)' },
-    { label: '健康1号公寓-男(东)', value: '健康1号公寓-男(东)' },
-    { label: '健康1号公寓-女(西)', value: '健康1号公寓-女(西)' }
-  ]
-};
-
-function createSequentialBuildings(total) {
-  return Array.from({ length: total }, (_, idx) => `${idx + 1}号楼`);
-}
-
-const buildingOptionMap = {
-  男生公寓: createSequentialBuildings(10),
-  女生公寓: createSequentialBuildings(8),
-  '专家楼-男(东)': [],
-  '专家楼-女(西)': [],
-  '健康1号公寓-男(东)': [],
-  '健康1号公寓-女(西)': []
-};
 
 const rows = ref([]);
 const page = ref(1);
@@ -234,65 +158,15 @@ const formTitle = computed(() =>
   formMode.value === 'create' ? '新增店主' : `编辑店主 #${form.id}`
 );
 
-const sectionOptions = computed(() => sectionOptionMap[form.dormitory.area] ?? []);
-const buildingOptions = computed(() => {
-  const base = buildingOptionMap[form.dormitory.section] ?? [];
-  const list = [...base];
-  if (form.dormitory.building && !list.includes(form.dormitory.building)) {
-    list.push(form.dormitory.building);
-  }
-  return list;
-});
-
-watch(
-  () => form.dormitory.area,
-  (area) => {
-    const sections = sectionOptionMap[area] ?? [];
-    if (!sections.length) {
-      form.dormitory.section = '';
-      form.dormitory.building = '';
-      return;
-    }
-    if (!sections.some((item) => item.value === form.dormitory.section)) {
-      form.dormitory.section = sections[0].value;
-    }
-  }
-  ,
-  { immediate: true }
-);
-
-watch(
-  () => form.dormitory.section,
-  (section) => {
-    const buildings = buildingOptionMap[section] ?? [];
-    if (!buildings.length) {
-      form.dormitory.building = '';
-      return;
-    }
-    if (!form.dormitory.building || !buildings.includes(form.dormitory.building)) {
-      form.dormitory.building = buildings[0];
-    }
-  }
-  ,
-  { immediate: true }
-);
-
 function createEmptyForm() {
-  const defaultArea = campusOptions[0]?.value ?? '';
-  const defaultSection = sectionOptionMap[defaultArea]?.[0]?.value ?? '';
-  const defaultBuilding = buildingOptionMap[defaultSection]?.[0] ?? '';
   return {
     id: null,
     name: '',
     phone: '',
     contact: 'WECHAT',
     contactValue: '',
-    dormitory: {
-      area: defaultArea,
-      section: defaultSection,
-      building: defaultBuilding,
-      roomNumber: ''
-    },
+    addressLine: '',
+    serviceRadiusKm: 0,
     supportDelivery: false,
     deliveryFee: 0,
     deliveryThreshold: 0
@@ -303,18 +177,6 @@ function resetForm() {
   Object.assign(form, createEmptyForm());
 }
 
-function mapOwnerRecord(record) {
-  return {
-    ...record,
-    dormitorySelection: record.dormitorySelection || {
-      area: record.area,
-      section: record.section,
-      building: record.building,
-      roomNumber: record.dormitoryRoom
-    }
-  };
-}
-
 async function loadOwners() {
   loading.value = true;
   try {
@@ -323,7 +185,7 @@ async function loadOwners() {
       size: size.value,
       keyword: keyword.value
     });
-    rows.value = (records || []).map(mapOwnerRecord);
+    rows.value = records || [];
     total.value = totalCount || 0;
   } catch (err) {
     console.error('加载店主列表失败', err);
@@ -352,24 +214,33 @@ function openEdit(row) {
     phone: row.phone,
     contact: row.contact,
     contactValue: row.contactValue,
+    addressLine: row.addressLine,
+    serviceRadiusKm: Number(row.serviceRadiusKm ?? 0),
     supportDelivery: Boolean(row.supportDelivery),
     deliveryFee: Number(row.deliveryFee ?? 0),
     deliveryThreshold: Number(row.deliveryThreshold ?? 0)
   });
-  const dormitory = row.dormitorySelection || {};
-  form.dormitory.area = dormitory.area || form.dormitory.area;
-  form.dormitory.section = dormitory.section || form.dormitory.section;
-  form.dormitory.building = dormitory.building || '';
-  form.dormitory.roomNumber = dormitory.roomNumber || '';
   showForm.value = true;
 }
 
-function onRoomNumberInput(event) {
-  form.dormitory.roomNumber = event.target.value.replace(/\D/g, '').slice(0, 3);
+function closeForm() {
+  showForm.value = false;
 }
 
-function validateRoomNumber() {
-  return /^[1-9][0-9]{2}$/.test(form.dormitory.roomNumber);
+function normalizedCurrency(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) {
+    return 0;
+  }
+  return Number(num.toFixed(2));
+}
+
+function normalizedRadius(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) {
+    return 0;
+  }
+  return Number(num.toFixed(2));
 }
 
 function buildPayload() {
@@ -378,21 +249,25 @@ function buildPayload() {
     phone: form.phone.trim(),
     contact: form.contact,
     contactValue: form.contactValue.trim(),
-    dormitorySelection: {
-      area: form.dormitory.area,
-      section: form.dormitory.section,
-      building: form.dormitory.building || null,
-      roomNumber: form.dormitory.roomNumber
-    },
+    addressLine: form.addressLine.trim(),
+    serviceRadiusKm: normalizedRadius(form.serviceRadiusKm),
     supportDelivery: Boolean(form.supportDelivery),
-    deliveryFee: Number(form.deliveryFee ?? 0),
-    deliveryThreshold: Number(form.deliveryThreshold ?? 0)
+    deliveryFee: normalizedCurrency(form.deliveryFee),
+    deliveryThreshold: normalizedCurrency(form.deliveryThreshold)
   };
 }
 
 async function submitForm() {
-  if (!validateRoomNumber()) {
-    alert('请正确填写 3 位宿舍号（不能以 0 开头）');
+  if (!form.name.trim()) {
+    alert('请填写店铺名称');
+    return;
+  }
+  if (!form.phone.trim()) {
+    alert('请填写联系电话');
+    return;
+  }
+  if (!form.addressLine.trim()) {
+    alert('请填写店铺地址');
     return;
   }
   submitting.value = true;
@@ -410,10 +285,6 @@ async function submitForm() {
   } finally {
     submitting.value = false;
   }
-}
-
-function closeForm() {
-  showForm.value = false;
 }
 
 function confirmDelete(row) {
@@ -439,18 +310,11 @@ function formatCurrency(value) {
   if (value === null || value === undefined) {
     return '0.00';
   }
-  return Number(value).toFixed(2);
-}
-
-function formatDormitory(selection) {
-  if (!selection) return '未设置';
-  const parts = [
-    selection.area?.trim(),
-    selection.section?.trim(),
-    selection.building?.trim(),
-    selection.roomNumber?.trim()
-  ].filter(Boolean);
-  return parts.length ? parts.join('-') : '未设置';
+  const num = Number(value);
+  if (Number.isNaN(num)) {
+    return '0.00';
+  }
+  return num.toFixed(2);
 }
 
 onMounted(loadOwners);
@@ -582,40 +446,31 @@ onMounted(loadOwners);
   color: #475569;
 }
 
+.form-grid label.wide {
+  grid-column: span 2;
+}
+
 .form-grid input,
-.form-grid select {
+.form-grid select,
+.form-grid textarea {
   padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid rgba(148, 163, 184, 0.5);
 }
 
-.dormitory-fieldset {
-  grid-column: span 2;
-  border: 1px solid rgba(148, 163, 184, 0.4);
-  border-radius: 14px;
-  padding: 12px;
-  display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.dormitory-fieldset legend {
-  font-weight: 600;
-  padding: 0 6px;
-}
-
-.hint-text {
-  color: #64748b;
-  font-size: 0.82rem;
+textarea {
+  resize: vertical;
 }
 
 @media (max-width: 768px) {
   .toolbar {
     flex-direction: column;
   }
-  .form-grid,
-  .dormitory-fieldset {
+  .form-grid {
     grid-template-columns: repeat(1, minmax(0, 1fr));
+  }
+  .form-grid label.wide {
+    grid-column: span 1;
   }
 }
 </style>

@@ -1,14 +1,12 @@
 <template>
   <section class="register-card">
-    <h1>机主注册</h1>
-    <p class="subtitle">
-      填写完整的联系方式与位置信息，提交后系统会自动完成登录。
-    </p>
+    <h1>打印店主注册</h1>
+    <p class="subtitle">填写联系方式与地址信息，提交后等待管理员审核即可。</p>
 
     <form class="register-form" @submit.prevent="onSubmit" novalidate>
       <div class="field-grid">
         <label>
-          昵称 / 店铺名
+          店铺名称
           <input
             v-model.trim="form.name"
             type="text"
@@ -19,7 +17,7 @@
           />
         </label>
         <label>
-          注册手机号
+          登录手机号
           <input
             v-model="form.phone"
             type="tel"
@@ -42,7 +40,7 @@
             required
             minlength="6"
             maxlength="64"
-            placeholder="至少 6 位，支持字母数字符号"
+            placeholder="至少 6 位，支持字母/数字/符号"
             autocomplete="new-password"
           />
         </label>
@@ -80,84 +78,41 @@
             type="text"
             required
             maxlength="100"
-            placeholder="填写微信号 / QQ 号 / 备用手机号"
+            placeholder="请输入微信号 / QQ 号 / 备用手机号"
           />
         </label>
       </div>
 
-      <fieldset class="dormitory-block">
-        <legend>营业位置</legend>
-        <div class="field-grid">
-          <label>
-            校区
-            <select v-model="form.dormitory.area" required>
-              <option value="" disabled>请选择校区</option>
-              <option
-                v-for="option in campusOptions"
-                :key="option.value"
-                :value="option.value"
-              >
-                {{ option.label }}
-              </option>
-            </select>
-          </label>
-          <label>
-            片区
-            <select v-model="form.dormitory.section" required>
-              <option value="" disabled>请选择片区</option>
-              <option
-                v-for="option in sectionOptions"
-                :key="option.value"
-                :value="option.value"
-              >
-                {{ option.label }}
-              </option>
-            </select>
-          </label>
-        </div>
-        <div class="field-grid">
-          <label>
-            楼栋
-            <select
-              v-model="form.dormitory.building"
-              :disabled="buildingOptions.length === 0"
-            >
-              <option value="">
-                {{ buildingOptions.length === 0 ? '无，留空即可' : '请选择楼栋' }}
-              </option>
-              <option
-                v-for="option in buildingOptions"
-                :key="option"
-                :value="option"
-              >
-                {{ option }}
-              </option>
-            </select>
-          </label>
-          <label>
-            房间号
-            <input
-              v-model="form.dormitory.roomNumber"
-              type="text"
-              inputmode="numeric"
-              maxlength="3"
-              required
-              placeholder="例如 944"
-              @input="onRoomNumberInput"
-            />
-            <small class="hint-text">只允许 3 位数字，首位不能为 0</small>
-          </label>
-        </div>
-      </fieldset>
-
-      <label class="checkbox">
-        <input v-model="form.supportDelivery" type="checkbox" />
-        <span>提供配送服务</span>
+      <label>
+        店铺地址
+        <textarea
+          v-model.trim="form.addressLine"
+          rows="3"
+          required
+          placeholder="请输入详细地址，方便用户和管理员定位"
+        ></textarea>
       </label>
+
+      <div class="field-grid">
+        <label>
+          服务范围（公里）
+          <input
+            v-model.number="form.serviceRadiusKm"
+            type="number"
+            step="0.1"
+            min="0"
+            placeholder="例如 3.5"
+          />
+        </label>
+        <label class="checkbox">
+          <input v-model="form.supportDelivery" type="checkbox" />
+          <span>支持配送服务</span>
+        </label>
+      </div>
 
       <div class="field-grid" v-if="form.supportDelivery">
         <label>
-          配送费（元）
+          配送费用（元）
           <input
             v-model.number="form.deliveryFee"
             type="number"
@@ -167,34 +122,34 @@
           />
         </label>
         <label>
-          起送金额（元）
+          免配送费阈值（元）
           <input
             v-model.number="form.deliveryThreshold"
             type="number"
             step="0.01"
             min="0"
-            placeholder="例如 10.00"
+            placeholder="达到多少金额可免配送费"
           />
         </label>
       </div>
 
-      <p class="hint">注册完成后，将自动进入机主订单管理页面。</p>
+      <p class="hint">提交后会自动创建店主管理账号，审核通过即可接单。</p>
       <p v-if="errorMessage" class="error">{{ errorMessage }}</p>
       <p v-if="successMessage" class="success">{{ successMessage }}</p>
 
       <button type="submit" :disabled="submitting">
-        {{ submitting ? '提交中…' : '提交注册' }}
+        {{ submitting ? '提交中...' : '提交注册' }}
       </button>
     </form>
 
     <router-link class="back-link" to="/owner/login">
-      已有账号？前往登录
+      已有账号？点击登录
     </router-link>
   </section>
 </template>
 
 <script setup>
-import { computed, reactive, ref, watch } from 'vue';
+import { reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useSessionStore } from '@/stores/sessionStore';
 import { registerOwner } from '@/services/ownerAuthService';
@@ -211,159 +166,82 @@ const contactOptions = [
   { label: '手机号', value: 'PHONE' }
 ];
 
-const campusOptions = [{ label: '南通校区', value: '南通校区' }];
+const form = reactive({
+  name: '',
+  phone: '',
+  password: '',
+  confirmPassword: '',
+  contact: contactOptions[0].value,
+  contactValue: '',
+  addressLine: '',
+  serviceRadiusKm: 0,
+  supportDelivery: false,
+  deliveryFee: 0,
+  deliveryThreshold: 0
+});
 
-const sectionOptionMap = {
-  南通校区: [
-    { label: '男生公寓', value: '男生公寓' },
-    { label: '女生公寓', value: '女生公寓' },
-    { label: '专家楼-男(东)', value: '专家楼-男(东)' },
-    { label: '专家楼-女(西)', value: '专家楼-女(西)' },
-    { label: '健康1号公寓-男(东)', value: '健康1号公寓-男(东)' },
-    { label: '健康1号公寓-女(西)', value: '健康1号公寓-女(西)' }
-  ]
-};
-
-function createSequentialBuildings(total) {
-  return Array.from({ length: total }, (_, idx) => `${idx + 1}号楼`);
-}
-
-const buildingOptionMap = {
-  男生公寓: createSequentialBuildings(10),
-  女生公寓: createSequentialBuildings(8),
-  '专家楼-男(东)': [],
-  '专家楼-女(西)': [],
-  '健康1号公寓-男(东)': [],
-  '健康1号公寓-女(西)': []
-};
-
-function createInitialForm() {
-  const defaultArea = campusOptions[0]?.value ?? '';
-  const defaultSection = sectionOptionMap[defaultArea]?.[0]?.value ?? '';
-  const defaultBuilding = buildingOptionMap[defaultSection]?.[0] ?? '';
-  return {
-    name: '',
-    phone: '',
-    password: '',
-    confirmPassword: '',
-    contact: contactOptions[0].value,
-    contactValue: '',
-    dormitory: {
-      area: defaultArea,
-      section: defaultSection,
-      building: defaultBuilding,
-      roomNumber: ''
-    },
-    supportDelivery: false,
-    deliveryFee: 0,
-    deliveryThreshold: 0
-  };
-}
-
-const form = reactive(createInitialForm());
 const submitting = ref(false);
 const errorMessage = ref('');
 const successMessage = ref('');
 
-const sectionOptions = computed(() => sectionOptionMap[form.dormitory.area] ?? []);
-const buildingOptions = computed(() => {
-  const base = buildingOptionMap[form.dormitory.section] ?? [];
-  const list = [...base];
-  if (form.dormitory.building && !list.includes(form.dormitory.building)) {
-    list.push(form.dormitory.building);
-  }
-  return list;
-});
-
-watch(
-  () => form.dormitory.area,
-  (area) => {
-    const sections = sectionOptionMap[area] ?? [];
-    if (!sections.length) {
-      form.dormitory.section = '';
-      form.dormitory.building = '';
-      return;
-    }
-    if (!sections.some((item) => item.value === form.dormitory.section)) {
-      form.dormitory.section = sections[0].value;
-    }
-  },
-  { immediate: true }
-);
-
-watch(
-  () => form.dormitory.section,
-  (section) => {
-    const buildings = buildingOptionMap[section] ?? [];
-    if (!buildings.length) {
-      form.dormitory.building = '';
-      return;
-    }
-    if (!buildings.includes(form.dormitory.building)) {
-      form.dormitory.building = buildings[0];
-    }
-  },
-  { immediate: true }
-);
-
 function onPhoneInput(event) {
   form.phone = event.target.value.replace(/\D/g, '').slice(0, 11);
-}
-
-function onRoomNumberInput(event) {
-  form.dormitory.roomNumber = event.target.value.replace(/\D/g, '').slice(0, 3);
-}
-
-function validateRoomNumber() {
-  return /^[1-9][0-9]{2}$/.test(form.dormitory.roomNumber);
 }
 
 function isPhoneValid() {
   return phonePattern.test(form.phone.trim());
 }
 
+function normalizedCurrency(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) {
+    return 0;
+  }
+  return num;
+}
+
+function normalizedRadius(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) {
+    return 0;
+  }
+  return Number(num.toFixed(2));
+}
+
 function buildPayload() {
-  const deliveryFee = Number.isFinite(form.deliveryFee) ? Math.max(0, form.deliveryFee) : 0;
-  const deliveryThreshold = Number.isFinite(form.deliveryThreshold)
-    ? Math.max(0, form.deliveryThreshold)
-    : 0;
   return {
     name: form.name.trim(),
     phone: form.phone.trim(),
     password: form.password,
     contact: form.contact,
     contactValue: form.contactValue.trim(),
-    dormitory: {
-      area: form.dormitory.area,
-      section: form.dormitory.section,
-      building: form.dormitory.building || null,
-      roomNumber: form.dormitory.roomNumber
-    },
+    addressLine: form.addressLine.trim(),
+    serviceRadiusKm: normalizedRadius(form.serviceRadiusKm),
     supportDelivery: Boolean(form.supportDelivery),
-    deliveryFee: form.supportDelivery ? deliveryFee : 0,
-    deliveryThreshold: form.supportDelivery ? deliveryThreshold : 0
+    deliveryFee: form.supportDelivery ? normalizedCurrency(form.deliveryFee) : 0,
+    deliveryThreshold: form.supportDelivery ? normalizedCurrency(form.deliveryThreshold) : 0
   };
 }
 
 async function onSubmit() {
   if (!form.name.trim()) {
-    errorMessage.value = '请填写机主昵称或店铺名';
+    errorMessage.value = '请填写店铺名称';
     return;
   }
   if (!isPhoneValid()) {
-    errorMessage.value = '请输入合法的 11 位大陆手机号';
+    errorMessage.value = '请输入合法的 11 位手机号';
     return;
   }
   if (form.password.length < 6 || form.password.length > 64) {
-    errorMessage.value = '密码长度需在 6 到 64 个字符之间';
+    errorMessage.value = '密码长度需在 6-64 个字符之间';
     return;
   }
   if (form.password !== form.confirmPassword) {
     errorMessage.value = '两次输入的密码不一致';
     return;
   }
-  if (!validateRoomNumber()) {
-    errorMessage.value = '请填写 3 位数字房间号，且首位不能为 0';
+  if (!form.addressLine.trim()) {
+    errorMessage.value = '请填写店铺地址';
     return;
   }
 
@@ -374,11 +252,11 @@ async function onSubmit() {
   try {
     const response = await registerOwner(buildPayload());
     session.applyOwnerAuth(response);
-    successMessage.value = '注册成功，正在跳转至机主中心…';
+    successMessage.value = '注册成功，正在跳转...';
     const redirect = route.query.redirect || { name: 'owner-orders' };
     router.replace(redirect);
   } catch (err) {
-    errorMessage.value = err?.response?.data?.msg || err?.message || '注册失败，请稍后重试';
+    errorMessage.value = err?.response?.data?.msg || err?.message || '注册失败，请稍后再试';
   } finally {
     submitting.value = false;
   }
@@ -430,7 +308,8 @@ label {
 }
 
 input,
-select {
+select,
+textarea {
   padding: 12px 14px;
   border-radius: 12px;
   border: 1px solid rgba(148, 163, 184, 0.4);
@@ -438,8 +317,13 @@ select {
   font-family: inherit;
 }
 
+textarea {
+  resize: vertical;
+}
+
 input:focus,
-select:focus {
+select:focus,
+textarea:focus {
   outline: none;
   border-color: #2563eb;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
@@ -456,26 +340,6 @@ select:focus {
 .checkbox input {
   width: 18px;
   height: 18px;
-}
-
-.dormitory-block {
-  border: 1px solid rgba(148, 163, 184, 0.25);
-  border-radius: 16px;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dormitory-block legend {
-  font-weight: 600;
-  padding: 0 8px;
-  color: #1f2937;
-}
-
-.hint-text {
-  color: #64748b;
-  font-size: 0.82rem;
 }
 
 .hint {

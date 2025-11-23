@@ -22,13 +22,9 @@ public class User {
     @Schema(description = "Contact phone number", example = "13800000000")
     private String phone;
 
-    @TableField("dormitory_id")
-    @Schema(description = "Associated dormitory identifier", example = "3")
-    private Long dormitoryId;
-    
-    @TableField("dormitory_room")
-    @Schema(description = "Room number inside the dormitory", example = "5-610")
-    private String dormitoryRoom;
+    @TableField("address_line")
+    @Schema(description = "Free-form delivery/contact address provided by the user", example = "上海市松江大学城文汇路800号5栋502")
+    private String addressLine;
 
     @TableField("created_at")
     @Schema(description = "Timestamp when the user was created in the system", example = "2025-01-15T08:30:00")
